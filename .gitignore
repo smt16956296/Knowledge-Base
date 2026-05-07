@@ -1,0 +1,11 @@
+# Obsidian 工作区状态（不同电脑不同，不同步）
+.obsidian/workspace
+.obsidian/workspace.json
+.obsidian/cache/
+
+# 系统文件
+Thumbs.db
+.DS_Store
+
+# Obsidian 回收站
+trash/
