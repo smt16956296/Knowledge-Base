@@ -79,6 +79,8 @@ host 183.131.191.171 || host 218.92.141.107
 
 抓包发现：**OpenClaw 成功收到了 DeepSeek API 的 HTTP 响应，但收到后没有将结果回传给 WebChat**。
 
+![[openclaw-llm-timeout-wireshark.png]]
+
 ## 根因分析
 
 **OpenClaw 自身 Bug**：收到 API 响应后没有回复消息。
