@@ -1,6 +1,6 @@
 ---
 title: VS2017 编译 C1060 堆空间不足
-tags: [cpp, vs2017, compiler, debug, solved, performance]
+tags: [cpp, vs2017, compiler, debug, solved, performance, msvc-compatibility]
 date: 2026-02-05
 ---
 
@@ -86,3 +86,4 @@ set PreferredToolArchitecture=x64
 
 - [MSDN: C1060 Compiler Error](https://docs.microsoft.com/en-us/cpp/error-messages/compiler-errors-1/fatal-error-c1060)
 - [MSDN: /Zm (Specify Precompiled Header Memory Allocation Limit)](https://docs.microsoft.com/en-us/cpp/build/reference/zm-specify-precompiled-header-memory-allocation-limit)
+

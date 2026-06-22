@@ -1,3 +1,9 @@
+---
+title: Zc:strictStrings — MSVC 编译器选项
+tags: [windows, msvc, compiler, msvc-compatibility]
+date: 2026-02-05
+---
+
 # /Zc:strictStrings — MSVC 编译器选项
 
 ## 一句话

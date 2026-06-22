@@ -1,6 +1,6 @@
 ---
 title: Application Binary Interface (ABI)
-tags: [cpp, language, abi, binary-compatibility, windows]
+tags: [cpp, language, abi, binary-compatibility, windows, msvc-compatibility]
 date: 2026-05-07
 ---
 

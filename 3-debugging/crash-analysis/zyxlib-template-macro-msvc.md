@@ -1,6 +1,6 @@
 ---
 title: VS2022 编译 zyxlib 模板宏问题深度剖析
-tags: [cpp, debug, template, macro, msvc, vs2022, solved]
+tags: [cpp, debug, template, macro, msvc, vs2022, solved, msvc-compatibility]
 date: 2026-05-07
 ---
 
