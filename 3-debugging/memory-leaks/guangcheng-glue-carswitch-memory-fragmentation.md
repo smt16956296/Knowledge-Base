@@ -106,3 +106,5 @@ date: 2026-05-11
 - Dump 目录：`E:\Bug\现场问题\20260511-广乘涂胶引导切车型卡死\`
 - 分析报告：同目录下 `内存碎片分析报告.md`
 - WinDbg 输出：同目录下 `windbg_output.txt`、`windbg_output_0314.txt`
+
+相关原理：[[heap-lock-contention]]

@@ -59,3 +59,5 @@ root cause 一句话：**TCP 协议自带连接状态机，Modbus RTU 没有这�
 - **Modbus RTU 和 TCP 的语义不对等**——不能因为上层 API 都一样就假设底层行为也一致。`sendCommand` 在 TCP 语境下是"发送 + 确认送达"，在 RTU 语境下只是"写寄存器"，是两个完全不同的操作
 - **连接状态检测不等于通信检测**——`onConnect` 在 RTU 场景下只代表串口打开成功，不代表设备在线。这是串口编程的经典陷阱
 - **关 bug 不等于白排查**——理解为什么不是 bug，比改一行代码更有价值
+
+相关原理：[[modbus-rtu-communication-basics]]
