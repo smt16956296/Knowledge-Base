@@ -60,11 +60,11 @@ HEAP_ENTRY: 000002a3faaab3d0 —— state: (free)
 
 ### 第 5 次崩溃 → 秒崩暴露真正根因
 
-我提出了"在 `getPartConfigByPartNo` 中 `detach()` 返回数据"的修复建议。用户部署后 **42 秒即崩溃**——说明改动反而让问题恶化。
+尝试了"在 `getPartConfigByPartNo` 中 `detach()` 返回数据"的修复方案。部署后 **42 秒即崩溃**——说明该改动反而让问题恶化。
 
 新 Dump 显示崩溃在 `PartMgr::getIndex` → `QVector<PartPictureConfig>::detach()` → `freeData` → `deallocate` → 堆损坏。
 
-检查 `getIndex` 代码后发现：**baseline_2.3.x（2.3.5.release.267）的 `getIndex` 使用 `auto&` （非 const）遍历 `m_parts`**，而 `emerg_2.3.10` 已经是 `const auto&`！
+检查 `getIndex` 代码后发现：**baseline_2.3.x（2.3.5.release.267）的 `getIndex` 使用 `auto&` （非 const）遍历 `m_parts`**，而 `emerg_2.3.10` 已经是 `const auto&`。
 
 ```cpp
 // baseline_2.3.x  — BUG
@@ -107,11 +107,12 @@ for (const auto& eachPart : m_parts.parts)
 
 ### 为什么 baseline 没崩在 emerg_2.3.10
 
-`emerg_2.3.10` 的 `getIndex` 已在之前的开发中修复为 `const auto&`（所有 6 层循环），所以不会触发 detach。用户从 `emerg_2.3.10` 切到 `baseline_2.3.x` 测试时，这个修复没带过来。
+`emerg_2.3.10` 的 `getIndex` 已在之前的开发中修复为 `const auto&`（所有 6 层循环），所以不会触发 detach。从 `emerg_2.3.10` 切回 `baseline_2.3.x` 测试时，该修复未同步到 baseline 分支。
 
 ## 解决方案
 
 > [!success] 修复方式
+> 遍历容器默认使用 `const auto&`，从根源消除 Qt COW 跨线程 detach 导致的 double-free。
 
 **三处改动，核心是给遍历 `m_parts` 的 `auto&` 循环加 `const`：**
 
@@ -155,6 +156,7 @@ for (const auto& eachPart : m_parts.parts)        // const → 不触发 detach
 ## 教训/预防
 
 > [!tip] 如何避免再次踩坑
+> Qt 隐式共享（COW）场景下，非 const 容器遍历会触发 detach 导致多线程内存竞争——`const auto&` 应作为编码基线。
 
 1. **`const auto&` 默认原则**：遍历容器时，如果不需要修改元素，始终使用 `const auto&`。不只为性能（避免 detach 开销），更为了避免 Qt COW 多线程下的致命 bug。
 
