@@ -1,7 +1,7 @@
 ---
 title: BF 自动引导切手动线程泄漏 — weak_ptr 修复
 tags: [cpp, debug, solved, thread-leak, shared-ptr, auto-guide]
-date: 2026-07-18
+date: 2026-07-29
 ---
 
 ## 问题现象
@@ -113,13 +113,66 @@ m_zeroFlow.reset();   // QSharedPointer::clear() → std::shared_ptr::reset()
 | 其他 | `onElecShim` / `onSendVin` / `onReset` / `onSpecialSignal` | 4 |
 | 总计 | 8 个通知处理函数 | **11 处** |
 
-### 为什么不直接 terminate worker 线程
+### 第二轮问题：析构 join() 自调用崩溃
 
-曾考虑在 `switchToManual()` 中调用 `m_worker->terminate()` 立即丢弃 pending task 并退出线程。但这种方法有数据丢失风险：
+weak_ptr 修复上线后，切手动时发生了新的崩溃。从 full dump 分析（`.ecxr`）得到崩溃链：
 
-- worker 线程中正在执行的任务可能是**引导数据持久化操作**
-- `terminate()` 丢弃 pending task 而非等待完成，可能丢失半写数据
-- weak_ptr 方案让所有 pending task 自然执行完毕后再析构，**数据完整性优先**
+```
+Thread::join+0x57
+  → std::_Throw_Cpp_error            ← std::system_error
+    → _CxxThrowException → terminate() → abort()
+```
+
+**根因：`join()` 在 worker 线程自身调用时抛 `std::system_error`（`resource_deadlock_would_occur`）。**
+
+worker 线程正在执行某个 task（如 `onPartReady`），该 task 通过 `METHOD_HANDLE_INVOKE` 回调链触发了 `setSystemMode(MANUAL)` → `switchToManual()` → `m_flows.clear()` → `~AutoGuideFlow()` → `m_worker->join()`。`join()` 发现自己要 join 的正是当前线程 → 异常 → abort。
+
+这在 weak_ptr 修复之前从未暴露，因为泄漏导致析构从来不执行。
+
+### 最终修复：exit() + stopWorker()
+
+```cpp
+void AutoGuideFlow::stopWorker()
+{
+    for (auto& connection : m_connections)
+        connection.disconnect();
+    m_connections.clear();
+    m_ifStop = true;
+    if (m_worker)
+    {
+        // exit()：通知 worker 排空队列后自然退出，不等待，安全地从任意线程调用
+        m_worker->exit();
+        m_worker.reset();
+    }
+    m_extraWorker.reset();
+    WriteLocker locker(m_lock);
+}
+```
+
+`switchToManual()` 先 stopWorker 再 clear：
+
+```cpp
+Ret AutoGuideHandler::switchToManual()
+{
+    for (auto& flow : m_flows)
+        flow->stopWorker();
+    m_flows.clear();
+    m_runningFlowInfos.clear();
+    return ERROR_NO;
+}
+```
+
+**三种线程停止方式的对比：**
+
+| 方案 | pending task | 是否阻塞 | self-join 安全 | 数据完整 |
+|:---:|:---:|:---:|:---:|:---:|
+| `join()` | 全部执行完 | ✅ 阻塞 | ❌ 崩溃 | ✅ |
+| `terminate()` | 丢弃 | ✅ 不阻塞 | ✅ | ❌ |
+| **`exit()`** | **全部执行完** | **✅ 不阻塞** | **✅** | **✅** |
+
+- `join()`：等 worker 排空 + 线程退出，阻塞调用方。从 worker 自身调用时抛 `system_error`
+- `terminate()`：丢弃 pending task，避免等待。但 `exit()` 也能不阻塞且保留 task
+- `exit()`：通知 worker 排空已有队列后自然退出线程 loop，立即返回不阻塞。task 全部正常执行完毕，不丢数据
 
 ## 教训/预防
 

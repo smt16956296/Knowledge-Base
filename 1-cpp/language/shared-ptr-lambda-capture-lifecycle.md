@@ -85,19 +85,51 @@ flow->postTask([weakFlow, robotId, signal]() {
 - 异步任务可以被安全跳过（如信号处理、缓存更新、UI 刷新）
 - 数据完整性要求高（写数据库/文件的任务应该执行完再析构）
 
-### 方案 2：显式生命周期管理
+### 方案 2：弱引用 + worker 线程优雅退出（推荐组合）
+
+weak_ptr 解决了引用泄漏，但还需要考虑 worker 线程自身的停止策略。三种线程停止方式：
+
+| 方式 | pending task | 是否阻塞 | self-join 安全 | 数据完整 |
+|:---:|:---:|:---:|:---:|:---:|
+| `join()` | 全部执行完 | ✅ 阻塞 | ❌ 崩溃 | ✅ |
+| `terminate()` | 丢弃 | ✅ 不阻塞 | ✅ | ❌ |
+| **`exit()`** | **全部执行完** | **✅ 不阻塞** | **✅** | **✅** |
 
 ```cpp
-// 在销毁前排空任务队列
-void shutdown() {
-    m_worker->exit();    // 执行完所有 pending task 后退出
-    m_worker.reset();
+class AutoGuideFlow {
+    zyxlib::ThreadSPtr m_worker;
+public:
+    void stopWorker() {
+        // 先断连通知，防止新 task 加入
+        m_connections.disconnect();
+        m_ifStop = true;
+        if (m_worker) {
+            m_worker->exit();   // 通知 worker 排空队列后自然退出，不等待
+            m_worker.reset();   // 释放 Thread 对象
+        }
+    }
+    
+    ~AutoGuideFlow() {
+        stopWorker();    // 析构统一调 stopWorker，不直接 join
+    }
+};
+```
+
+```cpp
+// 外部调用侧：在释放 shared_ptr 之前先停 worker
+void switchToManual() {
+    for (auto& flow : m_flows)
+        flow->stopWorker();   // exit() 不阻塞
+    m_flows.clear();          // 析构时 m_worker 已 null，跳过 join
 }
 ```
 
 **适用场景**：
 - 任务不可丢弃（必须执行完毕）
-- 可以接受阻塞等待
+- worker 线程可能在 task 处理中间接触发自身的析构（需避免 self-join）
+
+> [!warning] join() 的 self-join 陷阱
+> 如果存在回调链 `worker 线程执行 task → 触发对象析构 → join(worker)`，`join()` 会抛 `std::system_error(resource_deadlock_would_occur)`。此时必须用 `exit()` 替代 `join()`。详见 [[bf-auto-guide-thread-leak-weak-ptr-fix|BF 自动引导线程泄漏笔记]] 的"第二轮问题"章节。
 
 ### 方案 3：shared_ptr + 提前 reset 捕获
 
