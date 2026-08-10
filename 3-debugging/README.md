@@ -8,6 +8,7 @@
 - `memory-leaks/` — 内存泄漏、句柄泄漏案例
 - `network-issues/` — 网络通信问题排查
 - `reproducible-bugs/` — 可复现 Bug 的分析记录
+- `patterns/` — 跨案例的模式总结、主题锚点笔记
 
 ## 写作建议
 
